@@ -1,0 +1,19 @@
+{
+  "name": "minecraft-smp-discord",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "dashboard"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n backend,dashboard -c blue,green \"npm:dev:backend\" \"npm:dev:dashboard\"",
+    "dev:backend": "npm --workspace backend run dev",
+    "dev:dashboard": "npm --workspace dashboard run dev",
+    "build": "npm run build --workspace backend && npm run build --workspace dashboard",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace dashboard",
+    "test": "npm run test --workspace backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
