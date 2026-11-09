@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
-import session = require("express-session");
+import { createRequire } from "node:module";
+import type { SessionOptions } from "express-session";
 import MongoStore from "connect-mongo";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -9,6 +10,8 @@ import type { Client } from "discord.js";
 import { env } from "../config.js";
 import authRouter, { apiRouter as authApiRouter } from "./auth.js";
 import { createGuildRouter } from "./routes.js";
+
+const session = createRequire(import.meta.url)("express-session") as (options: SessionOptions) => express.RequestHandler;
 
 export function createApp(client: Client) {
   const app = express();
