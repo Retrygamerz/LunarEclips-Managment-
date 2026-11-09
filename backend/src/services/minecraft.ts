@@ -21,7 +21,7 @@ async function updateGuildStatus(client: Client, config: HydratedDocument<GuildC
     embed = new EmbedBuilder()
       .setColor(0x57f287)
       .setTitle("Minecraft server status")
-      .setDescription(`**Server IP:** \`${displayHost}:${config.minecraft.port}\`\n**Status:** 🟢 Online`)
+      .setDescription(`**Server IP:** \`${displayHost}\`\n**Status:** 🟢 Online`)
       .addFields(
         { name: "Players Online", value: `${result.players.online} / ${result.players.max}`, inline: true },
         { name: "Version", value: result.version.name || "Unknown", inline: true },
@@ -33,7 +33,7 @@ async function updateGuildStatus(client: Client, config: HydratedDocument<GuildC
     embed = new EmbedBuilder()
       .setColor(0xed4245)
       .setTitle("Minecraft server status")
-      .setDescription(`**Server IP:** \`${displayHost}:${config.minecraft.port}\`\n**Status:** 🔴 Offline`)
+      .setDescription(`**Server IP:** \`${displayHost}\`\n**Status:** 🔴 Offline`)
       .addFields(
         { name: "Players Online", value: "Unavailable", inline: true },
         { name: "Version", value: "Unavailable", inline: true },
