@@ -5,7 +5,10 @@ const { model, models, Schema } = mongoose;
 type TicketCategory = { id: string; label: string; emoji: string; description: string };
 export type GuildConfigDocument = {
   guildId: string;
-  modules: { moderation: boolean; automod: boolean; tickets: boolean };
+  modules: {
+    moderation: boolean; automod: boolean; tickets: boolean;
+    welcome: boolean; autoRole: boolean; minecraftStatus: boolean;
+  };
   moderation: { modLogChannelId: string; messageLogChannelId: string };
   automod: {
     enabled: boolean; blockedPatterns: string[]; sensitivity: number; maxMessages: number;
@@ -16,7 +19,14 @@ export type GuildConfigDocument = {
     title: string; description: string; color: string; imageUrl: string; buttonLabel: string;
     buttonStyle: "Primary" | "Secondary" | "Success"; categories: TicketCategory[];
   };
-  minecraft: { host: string; port: number; statusChannelId: string; statusMessageId: string; whitelistEnabled: boolean };
+  welcome: {
+    channelId: string; title: string; description: string; imageUrl: string;
+  };
+  autoRole: { roleIds: string[] };
+  minecraft: {
+    host: string; displayHost: string; port: number; statusChannelId: string;
+    statusMessageId: string; refreshIntervalSeconds: number; whitelistEnabled: boolean;
+  };
 };
 
 const ticketCategorySchema = new Schema({
@@ -31,7 +41,10 @@ const guildConfigSchema = new Schema<GuildConfigDocument>({
   modules: {
     moderation: { type: Boolean, default: true },
     automod: { type: Boolean, default: true },
-    tickets: { type: Boolean, default: true }
+    tickets: { type: Boolean, default: true },
+    welcome: { type: Boolean, default: false },
+    autoRole: { type: Boolean, default: false },
+    minecraftStatus: { type: Boolean, default: false }
   },
   moderation: {
     modLogChannelId: { type: String, default: "" },
@@ -63,11 +76,22 @@ const guildConfigSchema = new Schema<GuildConfigDocument>({
       { id: "appeal", label: "SMP Appeal", emoji: "📜", description: "Appeal a moderation action" }
     ] }
   },
+  welcome: {
+    channelId: { type: String, default: "" },
+    title: { type: String, default: "Welcome to {server}!", maxlength: 256 },
+    description: { type: String, default: "Welcome {user}! You are member #{memberCount}.", maxlength: 4000 },
+    imageUrl: { type: String, default: "" }
+  },
+  autoRole: {
+    roleIds: { type: [String], default: [] }
+  },
   minecraft: {
     host: { type: String, default: "" },
+    displayHost: { type: String, default: "" },
     port: { type: Number, default: 25565 },
     statusChannelId: { type: String, default: "" },
     statusMessageId: { type: String, default: "" },
+    refreshIntervalSeconds: { type: Number, min: 15, max: 3600, default: 60 },
     whitelistEnabled: { type: Boolean, default: false }
   }
 }, { timestamps: true, minimize: false });

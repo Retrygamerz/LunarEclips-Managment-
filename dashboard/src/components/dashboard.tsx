@@ -13,7 +13,10 @@ type Role = { id: string; name: string; color: string };
 type Category = { id: string; label: string; emoji?: string; description?: string };
 type Configuration = {
   guildId: string;
-  modules: { moderation: boolean; automod: boolean; tickets: boolean };
+  modules: {
+    moderation: boolean; automod: boolean; tickets: boolean;
+    welcome: boolean; autoRole: boolean; minecraftStatus: boolean;
+  };
   moderation: { modLogChannelId: string; messageLogChannelId: string };
   automod: {
     enabled: boolean; blockedPatterns: string[]; sensitivity: number; maxMessages: number;
@@ -24,17 +27,22 @@ type Configuration = {
     title: string; description: string; color: string; imageUrl: string; buttonLabel: string;
     buttonStyle: "Primary" | "Secondary" | "Success"; categories: Category[];
   };
-  minecraft: { host: string; port: number; statusChannelId: string; whitelistEnabled: boolean };
+  welcome: { channelId: string; title: string; description: string; imageUrl: string };
+  autoRole: { roleIds: string[] };
+  minecraft: {
+    host: string; displayHost: string; port: number; statusChannelId: string;
+    refreshIntervalSeconds: number; whitelistEnabled: boolean;
+  };
 };
 type User = { id: string; username: string; globalName: string | null; avatar: string | null };
 type BackendHealth = { status: string; database: string; discord: string };
 type Infraction = { _id: string; userId: string; moderatorId: string; type: string; reason: string; createdAt: string };
 type WhitelistRequest = { _id: string; discordUserId: string; minecraftUsername: string; status: string; createdAt: string };
-type Section = "overview" | "moderation" | "automod" | "tickets" | "minecraft" | "activity";
+type Section = "overview" | "moderation" | "automod" | "tickets" | "welcome" | "autoRole" | "minecraft" | "activity";
 
 const emptyConfig = (guildId: string): Configuration => ({
   guildId,
-  modules: { moderation: true, automod: true, tickets: true },
+  modules: { moderation: true, automod: true, tickets: true, welcome: false, autoRole: false, minecraftStatus: false },
   moderation: { modLogChannelId: "", messageLogChannelId: "" },
   automod: { enabled: true, blockedPatterns: [], sensitivity: 3, maxMessages: 5, intervalSeconds: 7, blockLinks: false, allowedDomains: [] },
   tickets: {
@@ -47,7 +55,9 @@ const emptyConfig = (guildId: string): Configuration => ({
       { id: "appeal", label: "SMP Appeal", emoji: "📜", description: "Appeal a moderation action" }
     ]
   },
-  minecraft: { host: "", port: 25565, statusChannelId: "", whitelistEnabled: false }
+  welcome: { channelId: "", title: "Welcome to {server}!", description: "Welcome {user}! You are member #{memberCount}.", imageUrl: "" },
+  autoRole: { roleIds: [] },
+  minecraft: { host: "", displayHost: "", port: 25565, statusChannelId: "", refreshIntervalSeconds: 60, whitelistEnabled: false }
 });
 
 const navItems: { id: Section; label: string; icon: typeof Activity }[] = [
@@ -55,6 +65,8 @@ const navItems: { id: Section; label: string; icon: typeof Activity }[] = [
   { id: "moderation", label: "Moderation", icon: Shield },
   { id: "automod", label: "AutoMod", icon: ShieldAlert },
   { id: "tickets", label: "Ticket panel", icon: Ticket },
+  { id: "welcome", label: "Welcome", icon: MessageSquareText },
+  { id: "autoRole", label: "Auto-role", icon: Users },
   { id: "minecraft", label: "Minecraft", icon: Gamepad2 },
   { id: "activity", label: "Activity", icon: ClipboardList }
 ];
@@ -126,7 +138,16 @@ export default function Dashboard() {
         apiFetch<{ infractions: Infraction[] }>(`/api/guilds/${id}/infractions?limit=50`),
         apiFetch<{ requests: WhitelistRequest[] }>(`/api/guilds/${id}/whitelist`)
       ]);
-      setConfig({ ...emptyConfig(id), ...configResult.config });
+      const defaults = emptyConfig(id);
+      const saved = configResult.config;
+      setConfig({
+        ...defaults,
+        ...saved,
+        modules: { ...defaults.modules, ...saved.modules },
+        welcome: { ...defaults.welcome, ...saved.welcome },
+        autoRole: { ...defaults.autoRole, ...saved.autoRole },
+        minecraft: { ...defaults.minecraft, ...saved.minecraft }
+      });
       setChannels(resources.channels);
       setRoles(resources.roles);
       setInfractions(infractionResult.infractions);
@@ -170,7 +191,7 @@ export default function Dashboard() {
   const setModule = (key: keyof Configuration["modules"], value: boolean) => {
     setConfig((current) => current ? { ...current, modules: { ...current.modules, [key]: value } } : current);
   };
-  const setSectionValue = <K extends "moderation" | "automod" | "tickets" | "minecraft">(
+  const setSectionValue = <K extends "moderation" | "automod" | "tickets" | "welcome" | "autoRole" | "minecraft">(
     sectionKey: K, key: keyof Configuration[K], value: Configuration[K][keyof Configuration[K]]
   ) => {
     setConfig((current) => current ? {
@@ -190,6 +211,8 @@ export default function Dashboard() {
           moderation: config.moderation,
           automod: config.automod,
           tickets: config.tickets,
+          welcome: config.welcome,
+          autoRole: config.autoRole,
           minecraft: config.minecraft
         })
       });
@@ -265,19 +288,22 @@ export default function Dashboard() {
         {!loading && config && <>
           {section === "overview" && <div className="space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-sm text-mint">GOOD TO SEE YOU</p><h2 className="mt-2 text-3xl font-semibold tracking-tight">Your world, at a glance.</h2><p className="mt-2 text-sm text-muted">Keep the community welcoming and the server running smoothly.</p></div><button onClick={() => setSection("moderation")} className="rounded-xl border border-line px-4 py-2.5 text-sm hover:bg-white/5">Configure modules</button></div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {[
                 { label: "Moderation", enabled: config.modules.moderation, icon: Shield, text: "Commands & logs" },
                 { label: "AutoMod", enabled: config.modules.automod && config.automod.enabled, icon: ShieldAlert, text: "Spam & link protection" },
-                { label: "Tickets", enabled: config.modules.tickets, icon: Ticket, text: "Player support" }
-              ].map(({ label, enabled, icon: Icon, text }) => <button key={label} onClick={() => setSection(label === "AutoMod" ? "automod" : label === "Tickets" ? "tickets" : "moderation")} className="rounded-2xl border border-line bg-panel p-5 text-left transition hover:border-mint/30">
+                { label: "Tickets", enabled: config.modules.tickets, icon: Ticket, text: "Player support" },
+                { label: "Welcome", enabled: config.modules.welcome, icon: MessageSquareText, text: "Personalized join messages" },
+                { label: "Auto-role", enabled: config.modules.autoRole, icon: Users, text: "Roles on member join" },
+                { label: "Minecraft status", enabled: config.modules.minecraftStatus, icon: Gamepad2, text: "Live status embed" }
+              ].map(({ label, enabled, icon: Icon, text }) => <button key={label} onClick={() => setSection(label === "AutoMod" ? "automod" : label === "Tickets" ? "tickets" : label === "Welcome" ? "welcome" : label === "Auto-role" ? "autoRole" : label === "Minecraft status" ? "minecraft" : "moderation")} className="rounded-2xl border border-line bg-panel p-5 text-left transition hover:border-mint/30">
                 <div className="flex items-center justify-between"><span className="grid h-10 w-10 place-items-center rounded-xl bg-white/5 text-mint"><Icon size={19} /></span><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${enabled ? "bg-mint/10 text-mint" : "bg-slate-700/50 text-muted"}`}>{enabled ? "ENABLED" : "PAUSED"}</span></div>
                 <h3 className="mt-5 font-semibold">{label}</h3><p className="mt-1 text-xs text-muted">{text}</p>
               </button>)}
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
               <Panel title="Minecraft server" description={config.minecraft.host ? `${config.minecraft.host}:${config.minecraft.port}` : "Add your server address in Minecraft settings."}>
-                <div className="flex items-center gap-3 rounded-xl bg-ink p-4"><span className={`h-2.5 w-2.5 rounded-full ${config.minecraft.host ? "bg-mint" : "bg-slate-600"}`} /><div><p className="text-sm font-medium">{config.minecraft.host ? "Monitoring configured" : "Not connected yet"}</p><p className="mt-1 text-xs text-muted">Status refreshes automatically every minute.</p></div><button onClick={() => setSection("minecraft")} className="ml-auto text-sm text-mint">Manage</button></div>
+                <div className="flex items-center gap-3 rounded-xl bg-ink p-4"><span className={`h-2.5 w-2.5 rounded-full ${config.modules.minecraftStatus && config.minecraft.host ? "bg-mint" : "bg-slate-600"}`} /><div><p className="text-sm font-medium">{config.modules.minecraftStatus && config.minecraft.host ? "Monitoring configured" : "Not connected yet"}</p><p className="mt-1 text-xs text-muted">Status refreshes every {config.minecraft.refreshIntervalSeconds} seconds.</p></div><button onClick={() => setSection("minecraft")} className="ml-auto text-sm text-mint">Manage</button></div>
               </Panel>
               <Panel title="Whitelist inbox" description="Review player applications from Discord.">
                 <div className="flex items-center justify-between"><span className="text-sm text-muted">Pending applications</span><strong className="text-2xl">{requests.filter((request) => request.status === "pending").length}</strong></div>
@@ -388,13 +414,70 @@ export default function Dashboard() {
             </div>
           </div>}
 
+          {section === "welcome" && <div className="space-y-6">
+            <PageHeading eyebrow="FIRST IMPRESSIONS" title="Welcome messages" description="Send a custom embed when a new member joins your Discord server." />
+            <Panel title="Welcome module">
+              <ToggleRow title="Enable welcome messages" detail="Send the configured embed for each new member." checked={config.modules.welcome} onChange={(value) => setModule("welcome", value)} />
+            </Panel>
+            <Panel title="Welcome embed" description="Use {user}, {server}, and {memberCount} in the title or description.">
+              <div className="grid gap-5 lg:grid-cols-2">
+                <div className="space-y-5">
+                  <Field label="Welcome channel"><Select label="Welcome channel" value={config.welcome.channelId} options={channelOptions} onChange={(value) => setSectionValue("welcome", "channelId", value)} /></Field>
+                  <Field label="Embed title"><TextInput maxLength={256} placeholder="Welcome to {server}!" value={config.welcome.title} onChange={(event) => setSectionValue("welcome", "title", event.target.value)} /></Field>
+                  <Field label="Description"><TextArea rows={5} maxLength={4000} placeholder="Welcome {user}! You're member #{memberCount}." value={config.welcome.description} onChange={(event) => setSectionValue("welcome", "description", event.target.value)} /></Field>
+                  <Field label="Banner image URL (HTTPS)"><TextInput type="url" placeholder="https://example.com/welcome.png" value={config.welcome.imageUrl} onChange={(event) => setSectionValue("welcome", "imageUrl", event.target.value)} /></Field>
+                </div>
+                <div>
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[.18em] text-muted">Example preview</p>
+                  <div className="rounded-2xl border border-[#29323c] bg-[#313338] p-5">
+                    <div className="flex gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-mint/20 text-mint"><Users size={19} /></div>
+                      <div className="min-w-0 flex-1"><div className="text-sm font-semibold text-white">Blockwarden <span className="ml-1 rounded bg-[#5865f2] px-1 text-[9px]">BOT</span></div>
+                        <div className="mt-2 overflow-hidden rounded border-l-4 border-mint bg-[#2b2d31] p-4">
+                          <p className="font-semibold text-white">{config.welcome.title.replaceAll("{user}", "@Retry").replaceAll("{server}", currentGuild?.name || "Your server").replaceAll("{memberCount}", "128")}</p>
+                          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{config.welcome.description.replaceAll("{user}", "@Retry").replaceAll("{server}", currentGuild?.name || "Your server").replaceAll("{memberCount}", "128")}</p>
+                          {config.welcome.imageUrl && <img src={config.welcome.imageUrl} alt="Welcome banner preview" className="mt-3 max-h-44 w-full rounded object-cover" />}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Panel>
+          </div>}
+
+          {section === "autoRole" && <div className="space-y-6">
+            <PageHeading eyebrow="JOIN AUTOMATION" title="Auto-role" description="Assign selected roles automatically when a new member joins." />
+            <Panel title="Auto-role module">
+              <ToggleRow title="Enable automatic roles" detail="The bot assigns every selected role on member join." checked={config.modules.autoRole} onChange={(value) => setModule("autoRole", value)} />
+            </Panel>
+            <Panel title="Roles to assign" description="Select one or more roles. The bot needs Manage Roles, and its highest role must be above each selected role.">
+              {roleOptions.length ? <div className="grid gap-2 sm:grid-cols-2">
+                {roles.map((role) => <label key={role.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-ink/60 px-4 py-3 text-sm hover:border-mint/30">
+                  <input type="checkbox" checked={config.autoRole.roleIds.includes(role.id)} onChange={(event) => {
+                    const roleIds = event.target.checked
+                      ? [...new Set([...config.autoRole.roleIds, role.id])]
+                      : config.autoRole.roleIds.filter((roleId) => roleId !== role.id);
+                    setSectionValue("autoRole", "roleIds", roleIds);
+                  }} className="h-4 w-4 accent-mint" />
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: role.color || "#64748b" }} />
+                  {role.name}
+                </label>)}
+              </div> : <EmptyState text="No assignable roles are available. Check the bot role position and permissions." />}
+            </Panel>
+          </div>}
+
           {section === "minecraft" && <div className="space-y-6">
-            <PageHeading eyebrow="YOUR SURVIVAL WORLD" title="Minecraft" description="Keep an eye on server availability and manage player whitelist applications." />
-            <Panel title="Server status monitor" description="The bot pings Java Edition servers every minute and updates a status message.">
+            <PageHeading eyebrow="YOUR SURVIVAL WORLD" title="Minecraft" description="Configure a live status embed and manage player whitelist applications." />
+            <Panel title="Server status embed" description="The bot pings the server and edits its status embed on the configured refresh interval.">
+              <div className="mb-5">
+                <ToggleRow title="Enable Minecraft status embed" detail="Publish online/offline state, player count, version, and latency." checked={config.modules.minecraftStatus} onChange={(value) => setModule("minecraftStatus", value)} />
+              </div>
               <div className="grid gap-5 sm:grid-cols-2">
-                <Field label="Server address"><TextInput placeholder="play.example.com" value={config.minecraft.host} onChange={(event) => setSectionValue("minecraft", "host", event.target.value)} /></Field>
+                <Field label="Minecraft host to ping"><TextInput placeholder="play.example.com" value={config.minecraft.host} onChange={(event) => setSectionValue("minecraft", "host", event.target.value)} /></Field>
+                <Field label="Display IP / domain"><TextInput placeholder={config.minecraft.host || "play.example.com"} value={config.minecraft.displayHost} onChange={(event) => setSectionValue("minecraft", "displayHost", event.target.value)} /><span className="block text-xs text-muted">Overrides only the address shown in the embed; it does not change the ping target or RCON settings.</span></Field>
                 <Field label="Server port"><TextInput type="number" min={1} max={65535} value={config.minecraft.port} onChange={(event) => setSectionValue("minecraft", "port", Number(event.target.value))} /></Field>
                 <Field label="Status channel"><Select label="Minecraft status channel" value={config.minecraft.statusChannelId} options={channelOptions} onChange={(value) => setSectionValue("minecraft", "statusChannelId", value)} /></Field>
+                <Field label="Refresh interval (seconds)" hint="15–3600"><TextInput type="number" min={15} max={3600} value={config.minecraft.refreshIntervalSeconds} onChange={(event) => setSectionValue("minecraft", "refreshIntervalSeconds", Number(event.target.value))} /></Field>
                 <div className="flex items-end"><ToggleRow title="Whitelist applications" detail="Allow requests using /whitelist." checked={config.minecraft.whitelistEnabled} onChange={(value) => setSectionValue("minecraft", "whitelistEnabled", value)} /></div>
               </div>
               <div className="mt-5 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-100/80">Whitelist approvals send commands over RCON. Configure RCON_HOST, RCON_PORT, and RCON_PASSWORD on the backend, then restrict RCON access to the bot host.</div>

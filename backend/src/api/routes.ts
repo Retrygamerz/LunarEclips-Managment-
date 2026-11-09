@@ -18,7 +18,10 @@ const configPatchSchema = z.object({
   modules: z.object({
     moderation: z.boolean().optional(),
     automod: z.boolean().optional(),
-    tickets: z.boolean().optional()
+    tickets: z.boolean().optional(),
+    welcome: z.boolean().optional(),
+    autoRole: z.boolean().optional(),
+    minecraftStatus: z.boolean().optional()
   }).partial().optional(),
   moderation: z.object({
     modLogChannelId: discordIdOrEmpty.optional(),
@@ -51,10 +54,23 @@ const configPatchSchema = z.object({
       description: z.string().max(100).optional()
     })).min(1).max(5).optional()
   }).partial().optional(),
+  welcome: z.object({
+    channelId: discordIdOrEmpty.optional(),
+    title: z.string().max(256).optional(),
+    description: z.string().max(4000).optional(),
+    imageUrl: z.union([z.literal(""), z.string().url().refine((value) => value.startsWith("https://"), "Image URL must use HTTPS.")]).optional()
+  }).partial().optional(),
+  autoRole: z.object({
+    roleIds: z.array(z.string().regex(idPattern)).max(20)
+      .refine((roleIds) => new Set(roleIds).size === roleIds.length, "Duplicate role IDs are not allowed.")
+      .optional()
+  }).partial().optional(),
   minecraft: z.object({
     host: z.string().max(253).optional(),
+    displayHost: z.string().max(253).optional(),
     port: z.number().int().min(1).max(65535).optional(),
     statusChannelId: discordIdOrEmpty.optional(),
+    refreshIntervalSeconds: z.number().int().min(15).max(3600).optional(),
     whitelistEnabled: z.boolean().optional()
   }).partial().optional()
 }).strict();

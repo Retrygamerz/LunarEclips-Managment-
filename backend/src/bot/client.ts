@@ -2,6 +2,7 @@ import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { env } from "../config.js";
 import { handleInteraction } from "../events/interactionCreate.js";
 import { handleMessageCreate } from "../events/messageCreate.js";
+import { handleGuildMemberAdd } from "../events/guildMemberAdd.js";
 import { startInfractionScheduler } from "../services/infractions.js";
 import { startMinecraftMonitor } from "../services/minecraft.js";
 import { registerCommands } from "./registerCommands.js";
@@ -25,6 +26,11 @@ export function createBotClient() {
     startMinecraftMonitor(client);
   });
   client.on(Events.InteractionCreate, (interaction) => void handleInteraction(client, interaction));
+  client.on(Events.GuildMemberAdd, (member) => {
+    void handleGuildMemberAdd(member).catch((error: unknown) => {
+      console.error(`Guild member join processing failed for ${member.id} in ${member.guild.id}:`, error);
+    });
+  });
   client.on(Events.MessageCreate, (message) => {
     void handleMessageCreate(client, message).catch((error: unknown) => console.error("Message processing failed:", error));
   });

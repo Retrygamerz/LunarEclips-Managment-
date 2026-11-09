@@ -32,7 +32,9 @@ The backend must remain online for gateway events, expiry scheduling, and Minecr
 - AutoMod: configurable regex blacklist, flood threshold, link filtering, allowed domains, and sensitivity normalization.
 - Logs: configurable moderation and message channels; message create/edit/delete events include actor, channel, timestamp, and before/after content where available.
 - Tickets: customizable panel, category picker, private ticket channels, staff claims, close/delete controls, and downloadable JSON/HTML transcripts.
-- Minecraft: periodic Java server ping status embed and `/whitelist` applications. Approving an application runs `whitelist add` through RCON.
+- Welcome: per-guild welcome embeds with configurable channel, title, description, banner, and `{user}`, `{server}`, and `{memberCount}` placeholders.
+- Auto-role: assign selected per-guild Discord roles to new members. The bot needs Manage Roles and its highest role must sit above each configured role.
+- Minecraft: configurable live Java server status embed (using `minecraft-server-util`) edits one stored Discord message at a per-guild interval; `/whitelist` applications are also supported. Approving an application runs `whitelist add` through RCON.
 - Dashboard: Discord OAuth, guild filtering by Manage Server permission, per-guild feature switches and settings, Discord channel/role selectors, live ticket-panel preview, infractions, and whitelist review.
 
 ## Data and operational notes

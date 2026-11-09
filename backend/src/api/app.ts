@@ -67,6 +67,12 @@ export function createApp(client: Client) {
       res.status(403).json({ error: "The bot is missing a required Discord permission or channel access." });
       return;
     }
+    if (discordCode === 10004) {
+      res.status(404).json({
+        error: "The bot is not in this Discord server or cannot access it. Invite the bot to the server, then refresh the dashboard."
+      });
+      return;
+    }
     if (mongoose.connection.readyState !== 1) {
       res.status(503).json({ error: "The database is temporarily unavailable." });
       return;
