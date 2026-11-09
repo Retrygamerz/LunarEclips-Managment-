@@ -111,9 +111,9 @@ function flatten(value: Record<string, unknown>, prefix = ""): Record<string, un
 }
 
 export function createGuildRouter(client: Client) {
-  router.use(requireLogin, requireFrontendOrigin, requireGuildAdmin);
+  const guildAdminMiddleware = [requireLogin, requireFrontendOrigin, requireGuildAdmin] as const;
 
-  router.get("/:guildId/config", async (req, res, next) => {
+  router.get("/:guildId/config", ...guildAdminMiddleware, async (req, res, next) => {
     try {
       const config = await getGuildConfig(req.params.guildId!);
       res.json({ config });
@@ -122,7 +122,7 @@ export function createGuildRouter(client: Client) {
     }
   });
 
-  router.put("/:guildId/config", async (req, res, next) => {
+  router.put("/:guildId/config", ...guildAdminMiddleware, async (req, res, next) => {
     try {
       const parsed = configPatchSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -135,20 +135,20 @@ export function createGuildRouter(client: Client) {
         return;
       }
       const config = await GuildConfig.findOneAndUpdate(
-        { guildId: req.params.guildId },
-        { $set: fields, $setOnInsert: { guildId: req.params.guildId } },
+        { guildId: req.params.guildId! },
+        { $set: fields, $setOnInsert: { guildId: req.params.guildId! } },
         { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
       ).lean();
-      invalidateGuildConfig(req.params.guildId);
+      invalidateGuildConfig(req.params.guildId!);
       res.json({ config });
     } catch (error) {
       next(error);
     }
   });
 
-  router.get("/:guildId/resources", async (req, res, next) => {
+  router.get("/:guildId/resources", ...guildAdminMiddleware, async (req, res, next) => {
     try {
-      const guild = await client.guilds.fetch(req.params.guildId);
+      const guild = await client.guilds.fetch(req.params.guildId!);
       const [channels, roles] = await Promise.all([
         guild.channels.fetch(),
         guild.roles.fetch()
@@ -167,9 +167,9 @@ export function createGuildRouter(client: Client) {
     }
   });
 
-  router.post("/:guildId/tickets/publish", async (req, res, next) => {
+  router.post("/:guildId/tickets/publish", ...guildAdminMiddleware, async (req, res, next) => {
     try {
-      const guild = await client.guilds.fetch(req.params.guildId);
+      const guild = await client.guilds.fetch(req.params.guildId!);
       await publishTicketPanel(guild);
       res.json({ message: "Ticket panel published." });
     } catch (error) {
@@ -177,43 +177,44 @@ export function createGuildRouter(client: Client) {
     }
   });
 
-  router.get("/:guildId/infractions", async (req, res, next) => {
+  router.get("/:guildId/infractions", ...guildAdminMiddleware, async (req, res, next) => {
     try {
       const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
-      const infractions = await Infraction.find({ guildId: req.params.guildId }).sort({ createdAt: -1 }).limit(limit).lean();
+      const infractions = await Infraction.find({ guildId: req.params.guildId! }).sort({ createdAt: -1 }).limit(limit).lean();
       res.json({ infractions });
     } catch (error) {
       next(error);
     }
   });
 
-  router.get("/:guildId/whitelist", async (req, res, next) => {
+  router.get("/:guildId/whitelist", ...guildAdminMiddleware, async (req, res, next) => {
     try {
-      const requests = await WhitelistRequest.find({ guildId: req.params.guildId }).sort({ createdAt: -1 }).limit(100).lean();
+      const requests = await WhitelistRequest.find({ guildId: req.params.guildId! }).sort({ createdAt: -1 }).limit(100).lean();
       res.json({ requests });
     } catch (error) {
       next(error);
     }
   });
 
-  router.post("/:guildId/whitelist/:requestId/review", async (req, res, next) => {
+  router.post("/:guildId/whitelist/:requestId/review", ...guildAdminMiddleware, async (req, res, next) => {
     try {
       const review = z.object({ status: z.enum(["approved", "denied"]), reason: z.string().max(1000).optional() }).safeParse(req.body);
       if (!review.success) {
         res.status(400).json({ error: "Provide a valid review status." });
         return;
       }
-      if (!/^[a-f\d]{24}$/i.test(req.params.requestId)) {
+      const requestId = req.params.requestId;
+      if (!requestId || !/^[a-f\d]{24}$/i.test(requestId)) {
         res.status(400).json({ error: "Invalid whitelist request ID." });
         return;
       }
-      const request = await WhitelistRequest.findOne({ _id: req.params.requestId, guildId: req.params.guildId, status: "pending" });
+      const request = await WhitelistRequest.findOne({ _id: requestId, guildId: req.params.guildId!, status: "pending" });
       if (!request) {
         res.status(404).json({ error: "Pending whitelist request not found." });
         return;
       }
       if (review.data.status === "approved") {
-        await syncWhitelist(client, req.params.guildId, request.minecraftUsername, true);
+        await syncWhitelist(client, req.params.guildId!, request.minecraftUsername, true);
       }
       request.status = review.data.status;
       request.reviewedBy = req.session.discordUser!.id;
