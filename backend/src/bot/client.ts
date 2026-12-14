@@ -58,6 +58,14 @@ export function createBotClient() {
     });
   });
   client.on(Events.MessageCreate, (message) => {
+    if (
+      message.guild && !message.author.bot &&
+      (message.content.startsWith("!") || (!message.content && !message.attachments.size && !message.embeds.length))
+    ) {
+      console.info(
+        `Guild message event received (contentLength=${message.content.length}, startsWithPrefix=${message.content.startsWith("!")}).`
+      );
+    }
     void handleMessageCreate(client, message).catch((error: unknown) => console.error("Message processing failed:", error));
   });
   client.on(Events.MessageUpdate, async (oldMessage, newMessage) => {
