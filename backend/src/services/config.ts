@@ -12,7 +12,7 @@ export async function getGuildConfig(guildId: string) {
   const config = await GuildConfig.findOneAndUpdate(
     { guildId },
     { $setOnInsert: { guildId } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
   if (!config) throw new Error(`Could not load configuration for guild ${guildId}.`);
   if (!config.minecraft.host && !config.minecraft.statusChannelId && env.MINECRAFT_HOST) {

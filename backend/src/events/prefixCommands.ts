@@ -268,7 +268,8 @@ export async function handlePrefixCommand(client: Client, message: Message) {
   try {
     const { name, args } = parsed;
     if (name === "help") {
-      await message.reply({ embeds: [helpEmbed("overview")], components: [helpCategoryRow()] });
+      const reply = await message.reply({ embeds: [helpEmbed("overview")], components: [helpCategoryRow()] });
+      console.info(`Prefix help reply sent: ${reply.id}.`);
       return;
     }
     if (await handleSecurityCommand(message, name, args)) return;

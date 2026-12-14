@@ -109,7 +109,7 @@ async function deliverCampaign(client: Client, campaignId: string) {
   const completed = await DmCampaign.findOneAndUpdate(
     { _id: campaignId, status: "sending" },
     { $set: { status: "completed", finishedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (completed) {
     const failedDeliveries = await DmDelivery.find({ campaignId, status: "failed" }).select("userId error").lean();
@@ -134,7 +134,7 @@ export async function runScheduledCampaigns(client: Client) {
       const campaign = await DmCampaign.findOneAndUpdate(
         { status: "scheduled", scheduledAt: { $lte: new Date() } },
         { $set: { status: "sending" } },
-        { new: true, sort: { scheduledAt: 1 } }
+        { returnDocument: "after", sort: { scheduledAt: 1 } }
       );
       if (!campaign) break;
       try {
@@ -182,7 +182,7 @@ export async function cancelScheduledCampaign(guildId: string, campaignId: strin
   const campaign = await DmCampaign.findOneAndUpdate(
     { _id: campaignId, guildId, status: "scheduled" },
     { $set: { status: "cancelled", finishedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!campaign) throw new Error("No scheduled campaign with that ID was found.");
   return campaign;

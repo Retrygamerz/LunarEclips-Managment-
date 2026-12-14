@@ -200,7 +200,7 @@ export function createGuildRouter(getClient: () => Client) {
       const config = await GuildConfig.findOneAndUpdate(
         { guildId: req.params.guildId! },
         { $set: fields, $setOnInsert: { guildId: req.params.guildId! } },
-        { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true }
       ).lean();
       invalidateGuildConfig(req.params.guildId!);
       res.json({ config });

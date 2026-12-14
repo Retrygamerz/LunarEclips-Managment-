@@ -145,7 +145,7 @@ export async function handleRecruitmentCommand(message: Message, name: string, a
       await RecruitmentRecord.findOneAndUpdate(
         { guildId: message.guild!.id, userId },
         { $set: { recruiterId: message.author.id, active: true, joinedAt: new Date() } },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
       const count = await RecruitmentRecord.countDocuments({ guildId: message.guild!.id, recruiterId: message.author.id, active: true });
       await updateTierRoles(message.member!, config, count);
