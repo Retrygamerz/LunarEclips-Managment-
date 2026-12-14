@@ -100,5 +100,16 @@ export function createBotClient() {
       `Discord gateway shard ${shardId} disconnected (${closeEvent.code}): ${closeEvent.reason || "no reason provided"}.`
     );
   });
+  client.on(Events.Debug, (message) => {
+    const detail = message.replace(/\s+/g, " ").trim();
+    if (
+      detail.includes("Preparing to connect to the gateway") ||
+      detail.includes("Fetched Gateway Information") ||
+      detail.includes("Session Limit Information") ||
+      detail.includes("Connecting to wss://")
+    ) {
+      console.info(`Discord connection: ${detail}`);
+    }
+  });
   return client;
 }
