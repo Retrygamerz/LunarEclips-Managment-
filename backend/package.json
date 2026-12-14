@@ -1,5 +1,5 @@
 {
-  "name": "@minecraft-smp/backend",
+  "name": "@lunareclips/backend",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "tsx --test src/services/*.test.ts src/events/*.test.ts"
   },
   "dependencies": {
-    "connect-mongo": "^5.1.0",
+    "connect-mongo": "^6.0.0",
     "cors": "^2.8.5",
     "discord.js": "^14.19.3",
     "dotenv": "^16.4.7",
@@ -19,7 +19,7 @@
     "express-session": "^1.18.1",
     "helmet": "^8.0.0",
     "minecraft-server-util": "^5.4.4",
-    "mongoose": "^8.9.5",
+    "mongoose": "^9.13.4",
     "rcon-client": "^4.2.5",
     "safe-regex2": "^5.1.2",
     "zod": "^4.6.7"

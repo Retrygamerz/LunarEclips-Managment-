@@ -2,6 +2,8 @@ import { Infraction } from "../models/Infraction.js";
 import safeRegex from "safe-regex2";
 import { getGuildConfig } from "../services/config.js";
 import { sendAuditLog } from "../services/logging.js";
+import { handleSecurityMessage } from "../services/security.js";
+import { handlePrefixCommand } from "./prefixCommands.js";
 import type { Client, Message } from "discord.js";
 
 const recentMessages = new Map<string, number[]>();
@@ -29,6 +31,8 @@ function normalizedContent(content: string, sensitivity: number) {
 
 export async function handleMessageCreate(client: Client, message: Message) {
   if (!message.guild || message.author.bot) return;
+  if (await handleSecurityMessage(message)) return;
+  await handlePrefixCommand(client, message);
   const config = await getGuildConfig(message.guild.id);
   if (!config) return;
   if (config.moderation.messageLogChannelId && message.content) {

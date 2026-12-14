@@ -3,11 +3,15 @@ import mongoose, { type Model } from "mongoose";
 const { model, models, Schema } = mongoose;
 
 type TicketCategory = { id: string; label: string; emoji: string; description: string };
+type RecruitmentTier = { roleId: string; count: number };
+type WarpTemplate = { name: string; content: string };
+type DmTemplate = { name: string; content: string };
 export type GuildConfigDocument = {
   guildId: string;
   modules: {
     moderation: boolean; automod: boolean; tickets: boolean;
     welcome: boolean; autoRole: boolean; minecraftStatus: boolean;
+    security: boolean; recruitment: boolean; broadcasts: boolean; teamOps: boolean;
   };
   moderation: { modLogChannelId: string; messageLogChannelId: string };
   automod: {
@@ -27,6 +31,22 @@ export type GuildConfigDocument = {
     host: string; displayHost: string; port: number; statusChannelId: string;
     statusMessageId: string; refreshIntervalSeconds: number; whitelistEnabled: boolean;
   };
+  security: {
+    enabled: boolean; logChannelId: string; whitelistUserIds: string[]; shields: string[];
+  };
+  recruitment: {
+    teamRoleId: string; recruiterRoleIds: string[]; permissionRoleIds: string[];
+    whitelistUserIds: string[]; logChannelId: string; welcomeTemplate: string; tierRoles: RecruitmentTier[];
+  };
+  broadcasts: {
+    enabled: boolean; logChannelId: string; timezone: string; templates: DmTemplate[];
+  };
+  teamOps: {
+    enabled: boolean; teamRoleId: string; logChannelId: string; attendanceLogChannelId: string; pdChannelId: string;
+    warRoomCategoryId: string; operatorWhitelistUserIds: string[]; promotionRoleIds: string[];
+    stickyRoleId: string; pdBlacklistRoleIds: string[]; protectedRoleIds: string[];
+    warpTemplates: WarpTemplate[]; priorityUserIds: string[];
+  };
 };
 
 const ticketCategorySchema = new Schema({
@@ -34,6 +54,21 @@ const ticketCategorySchema = new Schema({
   label: { type: String, required: true, maxlength: 80 },
   emoji: { type: String, default: "" },
   description: { type: String, default: "", maxlength: 100 }
+}, { _id: false });
+
+const recruitmentTierSchema = new Schema({
+  roleId: { type: String, required: true },
+  count: { type: Number, min: 1, required: true }
+}, { _id: false });
+
+const warpTemplateSchema = new Schema({
+  name: { type: String, required: true, maxlength: 40 },
+  content: { type: String, required: true, maxlength: 2000 }
+}, { _id: false });
+
+const dmTemplateSchema = new Schema({
+  name: { type: String, required: true, maxlength: 40 },
+  content: { type: String, required: true, maxlength: 2000 }
 }, { _id: false });
 
 const guildConfigSchema = new Schema<GuildConfigDocument>({
@@ -44,7 +79,11 @@ const guildConfigSchema = new Schema<GuildConfigDocument>({
     tickets: { type: Boolean, default: true },
     welcome: { type: Boolean, default: false },
     autoRole: { type: Boolean, default: false },
-    minecraftStatus: { type: Boolean, default: false }
+    minecraftStatus: { type: Boolean, default: false },
+    security: { type: Boolean, default: false },
+    recruitment: { type: Boolean, default: true },
+    broadcasts: { type: Boolean, default: true },
+    teamOps: { type: Boolean, default: true }
   },
   moderation: {
     modLogChannelId: { type: String, default: "" },
@@ -93,6 +132,42 @@ const guildConfigSchema = new Schema<GuildConfigDocument>({
     statusMessageId: { type: String, default: "" },
     refreshIntervalSeconds: { type: Number, min: 15, max: 3600, default: 60 },
     whitelistEnabled: { type: Boolean, default: false }
+  },
+  security: {
+    enabled: { type: Boolean, default: false },
+    logChannelId: { type: String, default: "" },
+    whitelistUserIds: { type: [String], default: [] },
+    shields: { type: [String], default: [] }
+  },
+  recruitment: {
+    teamRoleId: { type: String, default: "" },
+    recruiterRoleIds: { type: [String], default: [] },
+    permissionRoleIds: { type: [String], default: [] },
+    whitelistUserIds: { type: [String], default: [] },
+    logChannelId: { type: String, default: "" },
+    welcomeTemplate: { type: String, default: "Welcome {user}! Recruited by {recruiter}.", maxlength: 1000 },
+    tierRoles: { type: [recruitmentTierSchema], default: [] }
+  },
+  broadcasts: {
+    enabled: { type: Boolean, default: true },
+    logChannelId: { type: String, default: "" },
+    timezone: { type: String, default: "Asia/Kolkata" },
+    templates: { type: [dmTemplateSchema], default: [] }
+  },
+  teamOps: {
+    enabled: { type: Boolean, default: true },
+    teamRoleId: { type: String, default: "" },
+    logChannelId: { type: String, default: "" },
+    attendanceLogChannelId: { type: String, default: "" },
+    pdChannelId: { type: String, default: "" },
+    warRoomCategoryId: { type: String, default: "" },
+    operatorWhitelistUserIds: { type: [String], default: [] },
+    promotionRoleIds: { type: [String], default: [] },
+    stickyRoleId: { type: String, default: "" },
+    pdBlacklistRoleIds: { type: [String], default: [] },
+    protectedRoleIds: { type: [String], default: [] },
+    warpTemplates: { type: [warpTemplateSchema], default: [] },
+    priorityUserIds: { type: [String], default: [] }
   }
 }, { timestamps: true, minimize: false });
 

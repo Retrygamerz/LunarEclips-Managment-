@@ -6,9 +6,14 @@ import { refreshManagedGuilds } from "./auth.js";
 import { GuildConfig } from "../models/GuildConfig.js";
 import { Infraction } from "../models/Infraction.js";
 import { WhitelistRequest } from "../models/WhitelistRequest.js";
+import { RecruitmentRecord } from "../models/RecruitmentRecord.js";
+import { DmCampaign } from "../models/DmCampaign.js";
+import { TeamSession } from "../models/TeamSession.js";
 import { getGuildConfig, invalidateGuildConfig } from "../services/config.js";
 import { publishTicketPanel } from "../services/tickets.js";
 import { syncWhitelist } from "../services/infractions.js";
+import { createCampaign, cancelScheduledCampaign } from "../services/broadcasts.js";
+import { SECURITY_SHIELDS } from "../services/security.js";
 
 const router = Router();
 const idPattern = /^\d{17,20}$/;
@@ -21,7 +26,11 @@ const configPatchSchema = z.object({
     tickets: z.boolean().optional(),
     welcome: z.boolean().optional(),
     autoRole: z.boolean().optional(),
-    minecraftStatus: z.boolean().optional()
+    minecraftStatus: z.boolean().optional(),
+    security: z.boolean().optional(),
+    recruitment: z.boolean().optional(),
+    broadcasts: z.boolean().optional(),
+    teamOps: z.boolean().optional()
   }).partial().optional(),
   moderation: z.object({
     modLogChannelId: discordIdOrEmpty.optional(),
@@ -72,6 +81,44 @@ const configPatchSchema = z.object({
     statusChannelId: discordIdOrEmpty.optional(),
     refreshIntervalSeconds: z.number().int().min(15).max(3600).optional(),
     whitelistEnabled: z.boolean().optional()
+  }).partial().optional(),
+  security: z.object({
+    enabled: z.boolean().optional(),
+    logChannelId: discordIdOrEmpty.optional(),
+    whitelistUserIds: z.array(z.string().regex(idPattern)).max(100).optional(),
+    shields: z.array(z.enum(SECURITY_SHIELDS)).max(SECURITY_SHIELDS.length)
+      .refine((shields) => new Set(shields).size === shields.length, "Duplicate security shields are not allowed.")
+      .optional()
+  }).partial().optional(),
+  recruitment: z.object({
+    teamRoleId: discordIdOrEmpty.optional(),
+    recruiterRoleIds: z.array(z.string().regex(idPattern)).max(30).optional(),
+    permissionRoleIds: z.array(z.string().regex(idPattern)).max(30).optional(),
+    whitelistUserIds: z.array(z.string().regex(idPattern)).max(100).optional(),
+    logChannelId: discordIdOrEmpty.optional(),
+    welcomeTemplate: z.string().max(1000).optional(),
+    tierRoles: z.array(z.object({ roleId: z.string().regex(idPattern), count: z.number().int().min(1).max(1000) })).max(30).optional()
+  }).partial().optional(),
+  broadcasts: z.object({
+    enabled: z.boolean().optional(),
+    logChannelId: discordIdOrEmpty.optional(),
+    timezone: z.enum(["Asia/Kolkata", "UTC", "America/New_York", "Europe/London"]).optional(),
+    templates: z.array(z.object({ name: z.string().regex(/^[a-z0-9_-]{1,40}$/), content: z.string().min(1).max(2000) })).max(20).optional()
+  }).partial().optional(),
+  teamOps: z.object({
+    enabled: z.boolean().optional(),
+    teamRoleId: discordIdOrEmpty.optional(),
+    logChannelId: discordIdOrEmpty.optional(),
+    attendanceLogChannelId: discordIdOrEmpty.optional(),
+    pdChannelId: discordIdOrEmpty.optional(),
+    warRoomCategoryId: discordIdOrEmpty.optional(),
+    operatorWhitelistUserIds: z.array(z.string().regex(idPattern)).max(100).optional(),
+    promotionRoleIds: z.array(z.string().regex(idPattern)).max(30).optional(),
+    stickyRoleId: discordIdOrEmpty.optional(),
+    pdBlacklistRoleIds: z.array(z.string().regex(idPattern)).max(100).optional(),
+    protectedRoleIds: z.array(z.string().regex(idPattern)).max(100).optional(),
+    warpTemplates: z.array(z.object({ name: z.string().regex(/^[a-z0-9_-]{1,40}$/), content: z.string().min(1).max(2000) })).max(30).optional(),
+    priorityUserIds: z.array(z.string().regex(idPattern)).max(100).optional()
   }).partial().optional()
 }).strict();
 
@@ -188,6 +235,82 @@ export function createGuildRouter(client: Client) {
       const guild = await client.guilds.fetch(req.params.guildId!);
       await publishTicketPanel(guild);
       res.json({ message: "Ticket panel published." });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/:guildId/clan-ops", ...guildAdminMiddleware, async (req, res, next) => {
+    try {
+      const guildId = req.params.guildId!;
+      const [recruitment, campaigns, sessions] = await Promise.all([
+        RecruitmentRecord.aggregate([
+          { $match: { guildId, active: true } },
+          { $group: { _id: "$recruiterId", count: { $sum: 1 } } },
+          { $sort: { count: -1 } },
+          { $limit: 10 }
+        ]),
+        DmCampaign.find({ guildId }).sort({ createdAt: -1 }).limit(20).lean(),
+        TeamSession.find({ guildId }).sort({ startedAt: -1 }).limit(20).lean()
+      ]);
+      res.json({ recruitment, campaigns, sessions });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/:guildId/broadcasts", ...guildAdminMiddleware, async (req, res, next) => {
+    try {
+      const parsed = z.object({
+        roleId: z.string().regex(idPattern),
+        content: z.string().min(1).max(2000),
+        scheduledAt: z.string().datetime({ offset: true }).optional()
+      }).safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: "Provide a role ID, message, and optional timezone-aware ISO schedule." });
+        return;
+      }
+      const guildId = req.params.guildId!;
+      const guild = await client.guilds.fetch(guildId);
+      const role = await guild.roles.fetch(parsed.data.roleId);
+      if (!role || role.id === guild.id) {
+        res.status(400).json({ error: "Choose an existing role other than @everyone." });
+        return;
+      }
+      if (parsed.data.scheduledAt && Date.parse(parsed.data.scheduledAt) < Date.now() + 60_000) {
+        res.status(400).json({ error: "Scheduled broadcasts must be at least one minute in the future." });
+        return;
+      }
+      const recentCampaigns = await DmCampaign.countDocuments({
+        guildId,
+        createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+      });
+      if (recentCampaigns >= 3) {
+        res.status(429).json({ error: "This server has reached the limit of 3 DM campaigns in 24 hours." });
+        return;
+      }
+      const campaign = await createCampaign({
+        guildId,
+        roleId: role.id,
+        content: parsed.data.content,
+        createdBy: req.session.discordUser!.id,
+        ...(parsed.data.scheduledAt ? { scheduledAt: new Date(parsed.data.scheduledAt) } : {})
+      });
+      res.status(201).json({ campaign });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/:guildId/broadcasts/:campaignId/cancel", ...guildAdminMiddleware, async (req, res, next) => {
+    try {
+      const campaignId = req.params.campaignId;
+      if (!campaignId || !/^[a-f\d]{24}$/i.test(campaignId)) {
+        res.status(400).json({ error: "Invalid campaign ID." });
+        return;
+      }
+      const campaign = await cancelScheduledCampaign(req.params.guildId!, campaignId);
+      res.json({ campaign });
     } catch (error) {
       next(error);
     }

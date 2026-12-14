@@ -5,6 +5,9 @@ import { handleMessageCreate } from "../events/messageCreate.js";
 import { handleGuildMemberAdd } from "../events/guildMemberAdd.js";
 import { startInfractionScheduler } from "../services/infractions.js";
 import { startMinecraftMonitor } from "../services/minecraft.js";
+import { handleProtectedChannelDelete, handleProtectedRoleDelete, handleSecurityAuditEntry } from "../services/security.js";
+import { startBroadcastScheduler } from "../services/broadcasts.js";
+import { recordAttendanceVoiceState } from "../events/teamCommands.js";
 import { registerCommands } from "./registerCommands.js";
 
 export function createBotClient() {
@@ -13,6 +16,7 @@ export function createBotClient() {
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildModeration,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent
     ],
@@ -21,14 +25,36 @@ export function createBotClient() {
 
   client.once(Events.ClientReady, (readyClient) => {
     console.info(`Discord bot connected as ${readyClient.user.tag}.`);
-    void registerCommands().catch((error: unknown) => console.error("Could not register slash commands:", error));
+    void registerCommands().catch((error: unknown) => console.error("Could not clear obsolete slash commands:", error));
     startInfractionScheduler(client);
     startMinecraftMonitor(client);
+    startBroadcastScheduler(client);
   });
   client.on(Events.InteractionCreate, (interaction) => void handleInteraction(client, interaction));
   client.on(Events.GuildMemberAdd, (member) => {
     void handleGuildMemberAdd(member).catch((error: unknown) => {
       console.error(`Guild member join processing failed for ${member.id} in ${member.guild.id}:`, error);
+    });
+    client.on(Events.GuildRoleDelete, (role) => {
+      void handleProtectedRoleDelete(role).catch((error: unknown) => {
+        console.error(`Role deletion shield failed for ${role.id} in ${role.guild.id}:`, error);
+      });
+    });
+    client.on(Events.ChannelDelete, (channel) => {
+      if (!("guild" in channel) || !("permissionOverwrites" in channel)) return;
+      void handleProtectedChannelDelete(channel).catch((error: unknown) => {
+        console.error(`Channel deletion shield failed for ${channel.id} in ${channel.guild.id}:`, error);
+      });
+      client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+        const user = newState.member?.user ?? oldState.member?.user;
+        if (!user) return;
+        void recordAttendanceVoiceState(oldState.channelId, newState.channelId, newState.guild.id, user)
+          .catch((error: unknown) => console.error(`Attendance update failed for ${user.id}:`, error));
+      });
+      client.on(Events.GuildAuditLogEntryCreate, (entry, guild) => {
+        void handleSecurityAuditEntry(entry, guild)
+          .catch((error: unknown) => console.error(`Security audit handling failed in guild ${guild.id}:`, error));
+      });
     });
   });
   client.on(Events.MessageCreate, (message) => {

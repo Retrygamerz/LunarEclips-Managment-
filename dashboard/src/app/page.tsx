@@ -10,7 +10,7 @@ export default function Home() {
         <header className="flex items-center justify-between border-b border-line py-6">
           <a className="flex items-center gap-3 font-semibold tracking-tight" href="/">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-mint text-ink"><Blocks size={21} /></span>
-            <span>BLOCKWARDEN<span className="ml-2 text-xs font-normal text-muted">SMP CONTROL ROOM</span></span>
+            <span>LUNARECLIPS<span className="ml-2 text-xs font-normal text-muted">SERVER CONTROL ROOM</span></span>
           </a>
           <a href={`${apiUrl}/auth/discord`} className="rounded-lg bg-white px-5 py-3 text-sm font-bold text-ink transition hover:bg-mint">
             Sign in with Discord
@@ -19,13 +19,13 @@ export default function Home() {
         <section className="grid flex-1 items-center gap-14 py-20 lg:grid-cols-[1.05fr_.95fr]">
           <div className="max-w-2xl">
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-mint/20 bg-mint/5 px-3 py-1.5 text-xs text-mint">
-              <span className="h-1.5 w-1.5 rounded-full bg-mint" /> MADE FOR YOUR WORLD
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" />               MADE FOR YOUR COMMUNITY
             </div>
             <h1 className="text-5xl font-semibold leading-[1.08] tracking-[-.05em] sm:text-7xl">
               Your server.<br /><span className="text-mint">Your rules.</span>
             </h1>
             <p className="mt-7 max-w-xl text-lg leading-8 text-muted">
-              One calm control room for moderation, player support, and the heartbeat of your Minecraft SMP.
+              One dashboard for moderation, member support, welcome messages, roles, and the tools that keep your clan server running smoothly.
             </p>
             <a href={`${apiUrl}/auth/discord`} className="mt-9 inline-flex items-center gap-3 rounded-xl bg-mint px-6 py-4 font-semibold text-ink transition hover:translate-y-[-2px] hover:bg-[#7cf0c4]">
               Connect your Discord <ArrowUpRight size={18} />
@@ -39,9 +39,9 @@ export default function Home() {
             </div>
             <div className="space-y-3 pt-5">
               {[
-                { icon: ShieldCheck, name: "Community protection", detail: "Automod · moderation · audit trail", color: "text-mint" },
-                { icon: Sparkles, name: "Player support", detail: "Custom panels · private tickets", color: "text-violet-300" },
-                { icon: Blocks, name: "World status", detail: "Live ping · player count · whitelist", color: "text-sky-300" }
+                { icon: ShieldCheck, name: "Community protection", detail: "Moderation · AutoMod · audit trail", color: "text-mint" },
+                { icon: Sparkles, name: "Member support", detail: "Custom panels · private tickets", color: "text-violet-300" },
+                { icon: Blocks, name: "Server essentials", detail: "Welcome · auto-roles · optional game status", color: "text-sky-300" }
               ].map(({ icon: Icon, name, detail, color }) => (
                 <div key={name} className="flex items-center gap-4 rounded-2xl border border-line bg-ink/50 p-4">
                   <span className={`grid h-11 w-11 place-items-center rounded-xl bg-white/5 ${color}`}><Icon size={20} /></span>
@@ -56,7 +56,7 @@ export default function Home() {
             </div>
           </div>
         </section>
-        <footer className="border-t border-line py-5 text-xs text-muted">Blockwarden · Community-first server management</footer>
+        <footer className="border-t border-line py-5 text-xs text-muted">LunarEclips · Community-first server management</footer>
       </div>
     </main>
   );

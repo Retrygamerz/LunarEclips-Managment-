@@ -1,162 +1,51 @@
 import {
   ActionRowBuilder, PermissionFlagsBits, StringSelectMenuBuilder,
-  type Client, type TextChannel, type ButtonInteraction, type Interaction
+  type ButtonInteraction, type Client, type Interaction, type StringSelectMenuInteraction, type TextChannel
 } from "discord.js";
-import { Infraction } from "../models/Infraction.js";
+import { TeamSession } from "../models/TeamSession.js";
 import { Ticket } from "../models/Ticket.js";
-import { WhitelistRequest } from "../models/WhitelistRequest.js";
 import { getGuildConfig } from "../services/config.js";
-import { parseDuration } from "../services/duration.js";
-import { sendAuditLog } from "../services/logging.js";
 import {
   closeTicket, createTicket, deleteTicket, logTicket, publishTicketPanel, sendTicketTranscript, isTicketStaff
 } from "../services/tickets.js";
-import { syncWhitelist } from "../services/infractions.js";
-import type { CommandInteraction } from "../bot/commands.js";
-
-function reason(interaction: CommandInteraction) {
-  return interaction.options.getString("reason")?.trim() || "No reason provided";
-}
-
-async function saveInfraction(interaction: CommandInteraction, type: string, userId: string, why: string, expiresAt: Date | null = null, metadata: Record<string, unknown> = {}) {
-  await Infraction.create({
-    guildId: interaction.guildId!,
-    userId,
-    moderatorId: interaction.user.id,
-    type,
-    reason: why,
-    expiresAt,
-    metadata
-  });
-}
-
-async function sendCommandAudit(interaction: CommandInteraction, title: string, fields: { name: string; value: string; inline?: boolean }[]) {
-  try {
-    await sendAuditLog(interaction.guild!, "moderation", title, fields);
-  } catch (error) {
-    console.error(`Moderation audit log failed for interaction ${interaction.id}:`, error);
-    await interaction.followUp({ content: "The action completed, but its audit log could not be delivered. Please notify an administrator.", ephemeral: true });
-  }
-}
-
-async function requirePermission(interaction: CommandInteraction, permission: bigint) {
-  if (!interaction.memberPermissions?.has(permission)) throw new Error("You do not have permission to use this command.");
-}
-
-async function handleCommand(interaction: CommandInteraction) {
-  if (!interaction.guild || !interaction.guildId) throw new Error("This command can only be used in a server.");
-  const config = await getGuildConfig(interaction.guildId);
-  const command = interaction.commandName;
-  if (["mute", "ban", "unban", "kick", "softban", "warn", "purge"].includes(command) && !config?.modules.moderation) {
-    throw new Error("Moderation commands are currently disabled.");
-  }
-  if (command === "ticket-panel") {
-    await requirePermission(interaction, PermissionFlagsBits.ManageGuild);
-    await publishTicketPanel(interaction.guild);
-    await interaction.editReply({ content: "Ticket panel published." });
-    return;
-  }
-  if (command === "whitelist") {
-    if (!config?.minecraft.whitelistEnabled) throw new Error("Whitelist applications are disabled for this server.");
-    const username = interaction.options.getString("username", true);
-    if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) throw new Error("Use a valid Java Edition username (3-16 letters, numbers, or underscores).");
-    const existing = await WhitelistRequest.findOne({ guildId: interaction.guildId, discordUserId: interaction.user.id, status: "pending" });
-    if (existing) throw new Error("You already have a pending whitelist application.");
-    const request = await WhitelistRequest.create({ guildId: interaction.guildId, discordUserId: interaction.user.id, minecraftUsername: username });
-    await interaction.editReply({ content: `Whitelist request submitted for **${username}** (request ${request.id}).` });
-    return;
-  }
-
-  if (command === "purge") {
-    await requirePermission(interaction, PermissionFlagsBits.ManageMessages);
-    const channel = interaction.channel;
-    if (!channel?.isTextBased() || !("bulkDelete" in channel) || !("messages" in channel)) throw new Error("This command requires a text channel.");
-    const amount = interaction.options.getInteger("amount", true);
-    const user = interaction.options.getUser("user");
-    const fetched = await (channel as TextChannel).messages.fetch({ limit: 100 });
-    const selected = [...fetched.values()].filter((message) => !user || message.author.id === user.id).slice(0, amount);
-    const deleted = selected.length ? await (channel as TextChannel).bulkDelete(selected, true) : null;
-    const deletedCount = deleted?.size ?? 0;
-    const why = reason(interaction);
-    await saveInfraction(interaction, "purge", user?.id ?? interaction.user.id, why, null, { deletedCount, channelId: channel.id });
-    await interaction.editReply({ content: `Deleted ${deletedCount} recent message${deletedCount === 1 ? "" : "s"}.` });
-    await sendCommandAudit(interaction, "Messages purged", [
-      { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
-      { name: "Channel", value: `<#${channel.id}>`, inline: true },
-      { name: "Deleted", value: String(deletedCount), inline: true },
-      { name: "Reason", value: why }
-    ]);
-    return;
-  }
-
-  if (command === "unban") {
-    await requirePermission(interaction, PermissionFlagsBits.BanMembers);
-    const userId = interaction.options.getString("user_id", true);
-    const why = reason(interaction);
-    await interaction.guild.members.unban(userId, why);
-    await saveInfraction(interaction, "unban", userId, why);
-    await interaction.editReply({ content: `Unbanned user \`${userId}\`.` });
-    await sendCommandAudit(interaction, "Member unban", [
-      { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
-      { name: "Target user ID", value: userId, inline: true },
-      { name: "Reason", value: why }
-    ]);
-    return;
-  }
-
-  const targetUser = interaction.options.getUser("member", true);
-  const target = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
-  const why = reason(interaction);
-  if (command === "mute") {
-    await requirePermission(interaction, PermissionFlagsBits.ModerateMembers);
-    if (!target) throw new Error("That member is no longer in this server.");
-    const duration = parseDuration(interaction.options.getString("duration", true));
-    await target.timeout(duration * 1000, why);
-    const expiresAt = new Date(Date.now() + duration * 1000);
-    await saveInfraction(interaction, "mute", target.id, why, expiresAt);
-    await interaction.editReply({ content: `Timed out <@${target.id}> for ${interaction.options.getString("duration")}.` });
-  } else if (command === "ban") {
-    await requirePermission(interaction, PermissionFlagsBits.BanMembers);
-    const durationText = interaction.options.getString("duration");
-    const expiresAt = durationText ? new Date(Date.now() + parseDuration(durationText) * 1000) : null;
-    await interaction.guild.members.ban(targetUser.id, { reason: why, deleteMessageSeconds: 0 });
-    await saveInfraction(interaction, "ban", targetUser.id, why, expiresAt);
-    await interaction.editReply({ content: `Banned ${targetUser.tag}${durationText ? ` for ${durationText}` : ""}.` });
-  } else if (command === "kick") {
-    await requirePermission(interaction, PermissionFlagsBits.KickMembers);
-    if (!target) throw new Error("That member is no longer in this server.");
-    await target.kick(why);
-    await saveInfraction(interaction, "kick", target.id, why);
-    await interaction.editReply({ content: `Kicked ${target.user.tag}.` });
-  } else if (command === "softban") {
-    await requirePermission(interaction, PermissionFlagsBits.BanMembers);
-    await interaction.guild.members.ban(targetUser.id, { reason: why, deleteMessageSeconds: 604800 });
-    await interaction.guild.members.unban(targetUser.id, `Softban complete: ${why}`);
-    await saveInfraction(interaction, "softban", targetUser.id, why);
-    await interaction.editReply({ content: `Softbanned ${targetUser.tag}.` });
-  } else if (command === "warn") {
-    await requirePermission(interaction, PermissionFlagsBits.ModerateMembers);
-    if (!target) throw new Error("That member is no longer in this server.");
-    await saveInfraction(interaction, "warn", target.id, why);
-    try {
-      await target.send(`You received a warning in **${interaction.guild.name}**: ${why}`);
-    } catch (error) {
-      console.error(`Could not DM warning to ${target.id}:`, error);
-    }
-    await interaction.editReply({ content: `Warned <@${target.id}>: ${why}` });
-  } else {
-    throw new Error("Unknown command.");
-  }
-  await sendCommandAudit(interaction, `Member ${command}`, [
-    { name: "Moderator", value: `<@${interaction.user.id}>`, inline: true },
-    { name: "Target", value: `<@${targetUser.id}> (${targetUser.id})`, inline: true },
-    { name: "Reason", value: why },
-    ...(command === "mute" ? [{ name: "Duration", value: interaction.options.getString("duration", true), inline: true }] : [])
-  ]);
-}
+import { helpCategoryEmbed, helpCategoryRow } from "./prefixCommands.js";
 
 async function handleButton(interaction: ButtonInteraction) {
   if (!interaction.guild) throw new Error("This action must be used in a server.");
+  if (interaction.customId.startsWith("ac:purge:")) {
+    const sessionId = interaction.customId.slice("ac:purge:".length);
+    if (!/^[a-f\d]{24}$/i.test(sessionId)) throw new Error("Invalid active-check ID.");
+    const session = await TeamSession.findOne({
+      _id: sessionId,
+      guildId: interaction.guild!.id,
+      kind: "active-check",
+      status: "ended"
+    });
+    if (!session || !session.roleIds.length) throw new Error("This ended active check has no eligible roles to purge.");
+    const config = await getGuildConfig(interaction.guild.id);
+    const isOperator = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles)
+      || interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)
+      || config.teamOps.operatorWhitelistUserIds.includes(interaction.user.id));
+    if (!isOperator) throw new Error("Manage Roles or team-operator access is required.");
+    const participants = new Set(session.participantIds);
+    const missingIds = session.eligibleUserIds.filter((id) => !participants.has(id));
+    if (missingIds.length > 100) throw new Error("This check has more than 100 non-respondents. Use the attached report and remove roles in smaller, reviewed batches.");
+    let updated = 0;
+    for (const userId of missingIds) {
+      const member = await interaction.guild.members.fetch({ user: userId, force: true }).catch((error: unknown) => {
+        const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+        if (code === 10007) return null;
+        throw error;
+      });
+      if (!member || member.user.bot || !member.manageable) continue;
+      const removable = session.roleIds.filter((roleId) => member.roles.cache.has(roleId) && !config.teamOps.protectedRoleIds.includes(roleId));
+      if (!removable.length) continue;
+      await member.roles.remove(removable, `Active-check non-response; session ${session.id}`);
+      updated += 1;
+    }
+    await interaction.editReply({ content: `Removed the active-check roles from ${updated} manageable non-respondent(s).` });
+    return;
+  }
   if (interaction.customId === "ticket:open") {
     const config = await getGuildConfig(interaction.guild.id);
     if (!config || !config.modules.tickets || !config.tickets.categories.length) throw new Error("Tickets are currently unavailable.");
@@ -202,23 +91,30 @@ async function handleButton(interaction: ButtonInteraction) {
   }
 }
 
-export async function handleInteraction(client: Client, interaction: Interaction) {
+async function handleSelectMenu(interaction: StringSelectMenuInteraction) {
+  if (interaction.customId === "help:category") {
+    await interaction.update({
+      embeds: [helpCategoryEmbed(interaction.values[0]!)],
+      components: [helpCategoryRow()]
+    });
+    return;
+  }
+  if (interaction.customId !== "ticket:category") return;
+  if (!interaction.guild) throw new Error("This action must be used in a server.");
+  await interaction.deferReply({ ephemeral: true });
+  const channel = await createTicket(interaction.guild, interaction.user.id, interaction.values[0]!);
+  await interaction.editReply({ content: `Your ticket is ready: <#${channel.id}>` });
+}
+
+export async function handleInteraction(_client: Client, interaction: Interaction) {
   try {
-    if (interaction.isChatInputCommand()) {
-      await interaction.deferReply({ ephemeral: true });
-      await handleCommand(interaction);
-      return;
-    }
-    if (interaction.isButton() && interaction.customId.startsWith("ticket:")) {
+    if (interaction.isButton() && (interaction.customId.startsWith("ticket:") || interaction.customId.startsWith("ac:purge:"))) {
       await interaction.deferReply({ ephemeral: interaction.customId !== "ticket:claim" });
       await handleButton(interaction);
       return;
     }
-    if (interaction.isStringSelectMenu() && interaction.customId === "ticket:category") {
-      if (!interaction.guild) throw new Error("This action must be used in a server.");
-      await interaction.deferReply({ ephemeral: true });
-      const channel = await createTicket(interaction.guild, interaction.user.id, interaction.values[0]!);
-      await interaction.editReply({ content: `Your ticket is ready: <#${channel.id}>` });
+    if (interaction.isStringSelectMenu() && ["ticket:category", "help:category"].includes(interaction.customId)) {
+      await handleSelectMenu(interaction);
       return;
     }
   } catch (error) {

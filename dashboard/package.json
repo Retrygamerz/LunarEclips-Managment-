@@ -1,5 +1,5 @@
 {
-  "name": "@minecraft-smp/dashboard",
+  "name": "@lunareclips/dashboard",
   "private": true,
   "scripts": {
     "dev": "cross-env NODE_ENV=development next dev",

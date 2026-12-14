@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Blockwarden | SMP control room",
-  description: "Configure and operate your Minecraft SMP Discord community."
+  title: "LunarEclips | Discord server dashboard",
+  description: "Configure and manage your LunarEclips Discord community."
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
