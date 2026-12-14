@@ -92,5 +92,13 @@ export function createBotClient() {
     }
   });
   client.on(Events.Error, (error) => console.error("Discord client error:", error));
+  client.on(Events.ShardError, (error, shardId) => {
+    console.error(`Discord gateway shard ${shardId} error:`, error);
+  });
+  client.on(Events.ShardDisconnect, (closeEvent, shardId) => {
+    console.error(
+      `Discord gateway shard ${shardId} disconnected (${closeEvent.code}): ${closeEvent.reason || "no reason provided"}.`
+    );
+  });
   return client;
 }

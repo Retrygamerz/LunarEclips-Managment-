@@ -12,6 +12,7 @@ async function main() {
   const client = createBotClient();
   const app = createApp(client);
   const server = app.listen(env.PORT, () => console.info(`REST API listening on port ${env.PORT}.`));
+  console.info("Connecting Discord bot to gateway.");
   await client.login(env.DISCORD_BOT_TOKEN);
 
   const shutdown = async (signal: string) => {
