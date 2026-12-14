@@ -263,6 +263,7 @@ export async function handlePrefixCommand(client: Client, message: Message) {
   if (!message.guild || message.author.bot) return;
   const parsed = parsePrefixCommand(message.content);
   if (!parsed) return;
+  console.info(`Prefix command received: ${parsed.name} in guild ${message.guild.id}.`);
 
   try {
     const { name, args } = parsed;
