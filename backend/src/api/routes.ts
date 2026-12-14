@@ -173,7 +173,7 @@ function flatten(value: Record<string, unknown>, prefix = ""): Record<string, un
   }, {});
 }
 
-export function createGuildRouter(client: Client) {
+export function createGuildRouter(getClient: () => Client) {
   const guildAdminMiddleware = [requireLogin, requireFrontendOrigin, requireGuildAdmin] as const;
 
   router.get("/:guildId/config", ...guildAdminMiddleware, async (req, res, next) => {
@@ -211,7 +211,7 @@ export function createGuildRouter(client: Client) {
 
   router.get("/:guildId/resources", ...guildAdminMiddleware, async (req, res, next) => {
     try {
-      const guild = await client.guilds.fetch(req.params.guildId!);
+      const guild = await getClient().guilds.fetch(req.params.guildId!);
       const [channels, roles] = await Promise.all([
         guild.channels.fetch(),
         guild.roles.fetch()
@@ -232,7 +232,7 @@ export function createGuildRouter(client: Client) {
 
   router.post("/:guildId/tickets/publish", ...guildAdminMiddleware, async (req, res, next) => {
     try {
-      const guild = await client.guilds.fetch(req.params.guildId!);
+      const guild = await getClient().guilds.fetch(req.params.guildId!);
       await publishTicketPanel(guild);
       res.json({ message: "Ticket panel published." });
     } catch (error) {
@@ -271,7 +271,7 @@ export function createGuildRouter(client: Client) {
         return;
       }
       const guildId = req.params.guildId!;
-      const guild = await client.guilds.fetch(guildId);
+      const guild = await getClient().guilds.fetch(guildId);
       const role = await guild.roles.fetch(parsed.data.roleId);
       if (!role || role.id === guild.id) {
         res.status(400).json({ error: "Choose an existing role other than @everyone." });
@@ -353,7 +353,7 @@ export function createGuildRouter(client: Client) {
         return;
       }
       if (review.data.status === "approved") {
-        await syncWhitelist(client, req.params.guildId!, request.minecraftUsername, true);
+        await syncWhitelist(getClient(), req.params.guildId!, request.minecraftUsername, true);
       }
       request.status = review.data.status;
       request.reviewedBy = req.session.discordUser!.id;

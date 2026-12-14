@@ -54,6 +54,7 @@ The bot gateway must stay online continuously, so host the backend as a persiste
 - Set `FRONTEND_URL` to the public dashboard origin and `DISCORD_REDIRECT_URI` to `https://<backend-host>/auth/discord/callback`.
 - Configure the exact same OAuth callback URL in the Discord Developer Portal.
 - Keep the service persistent; it runs the Discord gateway, API, and scheduled moderation expiry work together.
+- Discord gateway startup failures are logged with attempt IDs and retried with backoff; rate-limit retry delays are honored.
 
 ### Dashboard service
 

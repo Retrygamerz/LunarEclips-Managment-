@@ -13,7 +13,7 @@ import { createGuildRouter } from "./routes.js";
 
 const session = createRequire(import.meta.url)("express-session") as (options: SessionOptions) => express.RequestHandler;
 
-export function createApp(client: Client) {
+export function createApp(getClient: () => Client) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.NODE_ENV === "production" ? 1 : false);
@@ -49,16 +49,17 @@ export function createApp(client: Client) {
   });
   app.get("/health", (_req, res) => {
     const databaseConnected = mongoose.connection.readyState === 1;
+    const discordConnected = getClient().isReady();
     res.status(databaseConnected ? 200 : 503).json({
-      status: databaseConnected && client.isReady() ? "ok" : "degraded",
+      status: databaseConnected && discordConnected ? "ok" : "degraded",
       database: databaseConnected ? "connected" : "disconnected",
-      discord: client.isReady() ? "connected" : "disconnected"
+      discord: discordConnected ? "connected" : "disconnected"
     });
   });
   app.use("/auth", apiLimiter, authRouter);
   app.use("/api", apiLimiter);
   app.use("/api/auth", authApiRouter);
-  app.use("/api/guilds", createGuildRouter(client));
+  app.use("/api/guilds", createGuildRouter(getClient));
 
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error("API request failed:", error);

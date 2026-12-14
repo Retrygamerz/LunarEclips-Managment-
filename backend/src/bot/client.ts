@@ -10,7 +10,7 @@ import { startBroadcastScheduler } from "../services/broadcasts.js";
 import { recordAttendanceVoiceState } from "../events/teamCommands.js";
 import { registerCommands } from "./registerCommands.js";
 
-export function createBotClient() {
+export function createBotClient(attemptId: string) {
   if (!env.DISCORD_BOT_TOKEN) throw new Error("DISCORD_BOT_TOKEN is required to start the bot.");
   const client = new Client({
     intents: [
@@ -20,11 +20,16 @@ export function createBotClient() {
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent
     ],
+    rest: {
+      rejectOnRateLimit: ["/gateway/bot"],
+      retries: 0,
+      timeout: 15_000
+    },
     partials: [Partials.Channel, Partials.Message, Partials.GuildMember]
   });
 
   client.once(Events.ClientReady, (readyClient) => {
-    console.info(`Discord bot connected as ${readyClient.user.tag}.`);
+    console.info(`[${attemptId}] Discord connection successful as ${readyClient.user.tag}.`);
     void registerCommands().catch((error: unknown) => console.error("Could not clear obsolete slash commands:", error));
     startInfractionScheduler(client);
     startMinecraftMonitor(client);
@@ -99,13 +104,13 @@ export function createBotClient() {
       console.error("Message delete logging failed:", error);
     }
   });
-  client.on(Events.Error, (error) => console.error("Discord client error:", error));
+  client.on(Events.Error, (error) => console.error(`[${attemptId}] Discord client error:`, error));
   client.on(Events.ShardError, (error, shardId) => {
-    console.error(`Discord gateway shard ${shardId} error:`, error);
+    console.error(`[${attemptId}] Discord gateway shard ${shardId} error:`, error);
   });
   client.on(Events.ShardDisconnect, (closeEvent, shardId) => {
     console.error(
-      `Discord gateway shard ${shardId} disconnected (${closeEvent.code}): ${closeEvent.reason || "no reason provided"}.`
+      `[${attemptId}] Discord gateway shard ${shardId} disconnected (${closeEvent.code}): ${closeEvent.reason || "no reason provided"}.`
     );
   });
   client.on(Events.Debug, (message) => {
@@ -116,7 +121,7 @@ export function createBotClient() {
       detail.includes("Session Limit Information") ||
       detail.includes("Connecting to wss://")
     ) {
-      console.info(`Discord connection: ${detail}`);
+      console.info(`[${attemptId}] Discord connection: ${detail}`);
     }
   });
   return client;
